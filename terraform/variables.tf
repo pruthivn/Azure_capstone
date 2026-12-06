@@ -4,15 +4,6 @@ variable "project_name" {
   default     = "digibank"
 }
 
-variable "environment" {
-  description = "Deployment environment (dev or prod)."
-  type        = string
-  validation {
-    condition     = contains(["dev", "prod"], var.environment)
-    error_message = "environment must be either 'dev' or 'prod'."
-  }
-}
-
 variable "location" {
   description = "Azure region for all resources."
   type        = string
@@ -52,13 +43,13 @@ variable "aks_min_nodes" {
 variable "aks_max_nodes" {
   description = "Maximum node count for AKS autoscaler."
   type        = number
-  default     = 4
+  default     = 5
 }
 
 variable "github_repository" {
   description = "GitHub repository in 'owner/repo' format for OIDC federated identity."
   type        = string
-  default     = "YOUR_GITHUB_ORG_OR_USER/Azure_capstone"
+  default     = "pruthivn/Azure_capstone"
 }
 
 variable "aks_admin_group_object_ids" {

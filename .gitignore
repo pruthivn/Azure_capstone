@@ -8,5 +8,5 @@ venv/
 *.tfstate.*
 .terraform.lock.hcl
 *.tfvars
-!terraform/environments/*.tfvars
+!terraform/terraform.tfvars
 .env

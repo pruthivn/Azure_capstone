@@ -1,4 +1,4 @@
 resource_group_name  = "digibank-tfstate-rg"
 storage_account_name = "digibanktfstate00001"
 container_name       = "tfstate"
-key                  = "dev/digital-banking.tfstate"
+key                  = "digital-banking.tfstate"

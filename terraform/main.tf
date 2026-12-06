@@ -5,13 +5,12 @@ resource "random_string" "suffix" {
 }
 
 locals {
-  name_prefix = "${var.project_name}-${var.environment}"
-  acr_name    = replace("${var.project_name}${var.environment}${random_string.suffix.result}", "-", "")
-  kv_name     = substr(replace("${var.project_name}-${var.environment}-kv-${random_string.suffix.result}", "_", "-"), 0, 24)
+  name_prefix = var.project_name
+  acr_name    = replace("${var.project_name}${random_string.suffix.result}", "-", "")
+  kv_name     = substr(replace("${var.project_name}-kv-${random_string.suffix.result}", "_", "-"), 0, 24)
   common_tags = {
-    Project     = "DigitalBanking-Capstone"
-    Environment = var.environment
-    ManagedBy   = "Terraform"
+    Project   = "DigitalBanking-Capstone"
+    ManagedBy = "Terraform"
   }
 }
 
@@ -86,7 +85,7 @@ resource "azurerm_container_registry" "acr" {
   name                = local.acr_name
   resource_group_name = azurerm_resource_group.main.name
   location            = azurerm_resource_group.main.location
-  sku                 = var.environment == "prod" ? "Standard" : "Basic"
+  sku                 = "Basic"
   admin_enabled       = false
   tags                = local.common_tags
 }
@@ -172,7 +171,7 @@ resource "azurerm_key_vault" "kv" {
   tenant_id                  = data.azurerm_client_config.current.tenant_id
   sku_name                   = "standard"
   soft_delete_retention_days = 7
-  purge_protection_enabled   = var.environment == "prod"
+  purge_protection_enabled   = false
   rbac_authorization_enabled = true
   tags                       = local.common_tags
 }
@@ -233,13 +232,13 @@ resource "azurerm_federated_identity_credential" "github_main" {
   subject             = "repo:${var.github_repository}:ref:refs/heads/main"
 }
 
-resource "azurerm_federated_identity_credential" "github_env" {
-  name                = "github-env-${var.environment}"
+resource "azurerm_federated_identity_credential" "github_master" {
+  name                = "github-master-branch"
   resource_group_name = azurerm_resource_group.main.name
   parent_id           = azurerm_user_assigned_identity.github_actions.id
   audience            = ["api://AzureADTokenExchange"]
   issuer              = "https://token.actions.githubusercontent.com"
-  subject             = "repo:${var.github_repository}:environment:${var.environment}"
+  subject             = "repo:${var.github_repository}:ref:refs/heads/master"
 }
 
 resource "azurerm_role_assignment" "gh_acr_push" {

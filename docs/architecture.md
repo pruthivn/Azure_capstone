@@ -6,7 +6,7 @@
 flowchart TB
     TF["Terraform CLI / GitHub Actions"] -->|OIDC Login| ENTRA["Microsoft Entra ID"]
     TF -->|Remote State| TFSTATE[("Azure Storage Account\ntfstate Container")]
-    TF -->|Provisions| RG["Azure Resource Group\n(digibank-dev-rg / prod-rg)"]
+    TF -->|Provisions| RG["Azure Resource Group\n(digibank-rg)"]
 
     subgraph RG_BOX["Azure Resource Group"]
         VNET["Azure Virtual Network (10.20.0.0/16)"]
@@ -49,7 +49,12 @@ flowchart LR
     DEV["Developer Commit\n(e.g. Payment v1.0 -> v1.1)"] --> GH["GitHub Repository"]
     GH --> GHA["GitHub Actions\n(OIDC Auth - No Secrets)"]
     GHA -->|pytest Matrix| TEST["Unit & API Tests\n(All 5 Services)"]
-    TEST -->|Docker Build| ACR["Push Versioned Image\nto ACR (:v1.1.0)"]
+    TEST -->|SAST & Quality Gate| SONAR["SonarQube Scan"]
+    TEST -->|Vulns, Secrets, IaC| TRIVY_FS["Trivy Filesystem Scan"]
+    SONAR --> BUILD["Docker Build"]
+    TRIVY_FS --> BUILD
+    BUILD -->|Image Scan Gate| TRIVY_IMG["Trivy Image Scan"]
+    TRIVY_IMG -->|Clean Image| ACR["Push Versioned Image\nto ACR (:v1.1.0)"]
     ACR -->|RollingUpdate| AKS["AKS Namespace:\ndigital-banking"]
     AKS -->|OneAgent + ActiveGate| DT["Dynatrace Observability\nCluster -> Pod -> API -> Downstream"]
     DT -->|SLIs & Error Budget| SRE["SRE SLOs\n99.9% Avail / 99% < 500ms"]

@@ -2,26 +2,20 @@ name: Terraform Azure Infrastructure
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
     paths:
       - "terraform/**"
       - ".github/workflows/ci-cd-terraform.yml"
   pull_request:
-    branches: [main]
+    branches: [main, master]
     paths:
       - "terraform/**"
   workflow_dispatch:
     inputs:
-      environment:
-        description: "Target environment"
-        required: true
-        default: "dev"
-        type: choice
-        options: [dev, prod]
       action:
         description: "Terraform action"
         required: true
-        default: "plan"
+        default: "apply"
         type: choice
         options: [plan, apply]
 
@@ -31,17 +25,22 @@ permissions:
 
 env:
   TF_WORKING_DIR: terraform
-  TARGET_ENV: ${{ inputs.environment || 'dev' }}
 
 jobs:
   terraform:
-    name: Terraform ${{ env.TARGET_ENV }}
+    name: Terraform Azure Infra
     runs-on: ubuntu-latest
-    environment: ${{ env.TARGET_ENV }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Checkov Terraform Scan
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: ${{ env.TF_WORKING_DIR }}
+          framework: terraform
+          soft_fail: false
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
@@ -66,7 +65,7 @@ jobs:
             -backend-config="resource_group_name=${{ vars.TFSTATE_RG }}" \
             -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}" \
             -backend-config="container_name=${{ vars.TFSTATE_CONTAINER || 'tfstate' }}" \
-            -backend-config="key=${{ env.TARGET_ENV }}/digital-banking.tfstate" \
+            -backend-config="key=digital-banking.tfstate" \
             -backend-config="use_oidc=true"
 
       - name: Terraform Validate
@@ -75,10 +74,7 @@ jobs:
 
       - name: Terraform Plan
         working-directory: ${{ env.TF_WORKING_DIR }}
-        run: |
-          terraform plan \
-            -var-file="environments/${{ env.TARGET_ENV }}.tfvars" \
-            -out=tfplan
+        run: terraform plan -out=tfplan
 
       - name: Terraform Apply
         if: github.event_name == 'push' || inputs.action == 'apply'

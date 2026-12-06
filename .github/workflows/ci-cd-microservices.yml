@@ -2,24 +2,20 @@ name: Digital Banking Microservices CI/CD
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
     paths:
       - "services/**"
       - "k8s/**"
+      - "sonar-project.properties"
       - ".github/workflows/ci-cd-microservices.yml"
   pull_request:
-    branches: [main]
+    branches: [main, master]
     paths:
       - "services/**"
       - "k8s/**"
+      - "sonar-project.properties"
   workflow_dispatch:
     inputs:
-      environment:
-        description: "Target environment"
-        required: true
-        default: "dev"
-        type: choice
-        options: [dev, prod]
       app_version:
         description: "Release version tag (e.g. v1.0.0 or v1.1.0 for rolling update demo)"
         required: false
@@ -28,9 +24,7 @@ on:
 permissions:
   id-token: write
   contents: read
-
-env:
-  TARGET_ENV: ${{ inputs.environment || 'dev' }}
+  security-events: write
 
 jobs:
   test:
@@ -61,12 +55,75 @@ jobs:
         working-directory: services/${{ matrix.service }}
         run: pytest -v
 
-  build-and-push:
-    name: Build & Push ACR (${{ matrix.service }})
+  sonarqube:
+    name: SonarQube SAST & Quality Gate
     needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: SonarQube Scan
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dsonar.qualitygate.wait=true
+
+  trivy-fs-scan:
+    name: Trivy Filesystem & IaC Scan
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Trivy filesystem scan (vulns, secrets, misconfigs)
+        uses: aquasecurity/trivy-action@0.29.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          scanners: "vuln,secret,misconfig"
+          format: "table"
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Generate Trivy filesystem SARIF report
+        if: always()
+        uses: aquasecurity/trivy-action@0.29.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          scanners: "vuln,secret,misconfig"
+          format: "sarif"
+          output: "trivy-fs-results.sarif"
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+
+      - name: Upload Trivy FS SARIF to GitHub Security
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: "trivy-fs-results.sarif"
+          category: "trivy-filesystem"
+
+      - name: Upload Trivy FS scan artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-fs-scan-report
+          path: trivy-fs-results.sarif
+
+  build-and-push:
+    name: Build, Trivy Image Scan & Push ACR (${{ matrix.service }})
+    needs: [test, sonarqube, trivy-fs-scan]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    environment: ${{ env.TARGET_ENV }}
     strategy:
       matrix:
         service:
@@ -88,6 +145,49 @@ jobs:
             echo "version=v1.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Build container image
+        working-directory: services/${{ matrix.service }}
+        run: |
+          IMAGE="${{ vars.ACR_LOGIN_SERVER }}/${{ matrix.service }}"
+          TAG="${{ steps.meta.outputs.version }}"
+          docker build --build-arg APP_VERSION="${TAG}" -t "${IMAGE}:${TAG}" -t "${IMAGE}:latest" .
+
+      - name: Trivy Container Image Scan (${{ matrix.service }})
+        uses: aquasecurity/trivy-action@0.29.0
+        with:
+          scan-type: "image"
+          image-ref: "${{ vars.ACR_LOGIN_SERVER }}/${{ matrix.service }}:${{ steps.meta.outputs.version }}"
+          format: "table"
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Generate Trivy image SARIF report (${{ matrix.service }})
+        if: always()
+        uses: aquasecurity/trivy-action@0.29.0
+        with:
+          scan-type: "image"
+          image-ref: "${{ vars.ACR_LOGIN_SERVER }}/${{ matrix.service }}:${{ steps.meta.outputs.version }}"
+          format: "sarif"
+          output: "trivy-image-${{ matrix.service }}.sarif"
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+
+      - name: Upload Trivy image SARIF to GitHub Security
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: "trivy-image-${{ matrix.service }}.sarif"
+          category: "trivy-image-${{ matrix.service }}"
+
+      - name: Upload Trivy image scan artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-image-${{ matrix.service }}-report
+          path: trivy-image-${{ matrix.service }}.sarif
+
       - name: Azure Login (OIDC)
         uses: azure/login@v2
         with:
@@ -98,21 +198,18 @@ jobs:
       - name: Log in to Azure Container Registry
         run: az acr login --name "${{ vars.ACR_NAME }}"
 
-      - name: Build and push versioned container image
-        working-directory: services/${{ matrix.service }}
+      - name: Push scanned container image to ACR
         run: |
           IMAGE="${{ vars.ACR_LOGIN_SERVER }}/${{ matrix.service }}"
           TAG="${{ steps.meta.outputs.version }}"
-          docker build --build-arg APP_VERSION="${TAG}" -t "${IMAGE}:${TAG}" -t "${IMAGE}:latest" .
           docker push "${IMAGE}:${TAG}"
           docker push "${IMAGE}:latest"
 
   deploy-aks:
-    name: Deploy to AKS (${{ env.TARGET_ENV }})
+    name: Deploy to AKS
     needs: build-and-push
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    environment: ${{ env.TARGET_ENV }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -153,7 +250,7 @@ jobs:
           WORKLOAD_IDENTITY_CLIENT_ID: ${{ vars.WORKLOAD_IDENTITY_CLIENT_ID }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
         run: |
-          kubectl kustomize k8s/overlays/${{ env.TARGET_ENV }} | envsubst | kubectl apply -f -
+          kubectl kustomize k8s/base | envsubst | kubectl apply -f -
 
       - name: Perform rolling update with versioned images
         run: |

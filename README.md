@@ -10,15 +10,13 @@ End-to-end cloud-native transformation of a Digital Banking Fund Transfer platfo
 
 ```text
 ├── .github/workflows/
-│   ├── ci-cd-terraform.yml        # Terraform fmt/validate/plan/apply via Azure OIDC
-│   └── ci-cd-microservices.yml    # Pytest -> Docker -> ACR -> AKS rolling deploy via OIDC
+│   ├── ci-cd-terraform.yml        # Terraform fmt/validate/plan/apply + Trivy IaC scan via Azure OIDC
+│   └── ci-cd-microservices.yml    # Pytest -> SonarQube -> Trivy FS & Image Scan -> ACR -> AKS rolling deploy
+├── sonar-project.properties       # SonarQube project configuration for Python microservices
 ├── docs/
 │   └── architecture.md            # Azure, Application Dependency & CI/CD Mermaid diagrams
 ├── k8s/
-│   ├── base/                      # Namespace, ServiceAccount, SecretProviderClass, 5 services, HPA, PDB
-│   └── overlays/
-│       ├── dev/                   # Dev environment Kustomize overlay
-│       └── prod/                  # Prod environment Kustomize overlay (3..8 HPA replicas)
+│   └── base/                      # Namespace, ServiceAccount, SecretProviderClass, 5 services, HPA, PDB
 ├── observability/
 │   └── dynatrace/
 │       ├── dynakube.yaml          # Dynatrace Operator cloudNativeFullStack + ActiveGate
@@ -40,8 +38,7 @@ End-to-end cloud-native transformation of a Digital Banking Fund Transfer platfo
 │   ├── slo-definitions.md         # Availability (99.9%), Latency (99% <= 500ms), Error SLI
 │   └── dynatrace-slo.json
 ├── terraform/
-│   ├── environments/dev.tfvars
-│   ├── environments/prod.tfvars
+│   ├── terraform.tfvars
 │   ├── backend.hcl.example
 │   ├── main.tf                    # RG, VNet/Subnets/NSG, ACR, AKS, Key Vault, RBAC, OIDC
 │   ├── outputs.tf
@@ -79,13 +76,13 @@ Run in PowerShell or Azure Cloud Shell (`az login` first):
 ```powershell
 .\scripts\bootstrap-tfstate.ps1
 ```
-Update `terraform/backend.hcl` (from `terraform/backend.hcl.example`) and set `github_repository` in `terraform/environments/dev.tfvars`.
+Update `terraform/backend.hcl` (from `terraform/backend.hcl.example`) and verify `github_repository` in `terraform/terraform.tfvars`.
 
 ### Step 2: Provision Azure Infrastructure via Terraform
 ```powershell
 cd terraform
 terraform init -backend-config=backend.hcl
-terraform plan -var-file="environments/dev.tfvars" -out=tfplan
+terraform plan -out=tfplan
 terraform apply tfplan
 ```
 Capture the outputs for GitHub Actions:
@@ -93,19 +90,26 @@ Capture the outputs for GitHub Actions:
 terraform output
 ```
 
-### Step 3: Configure GitHub Actions OIDC (No Long-Lived Secrets)
-In your GitHub repository (**Settings -> Environments (`dev` / `prod`) -> Secrets and variables -> Actions**):
+### Step 3: Configure GitHub Actions OIDC & DevSecOps Security Secrets
+In your GitHub repository (**Settings -> Secrets and variables -> Actions**):
 - **Secrets:**
   - `AZURE_CLIENT_ID` (from `terraform output github_actions_client_id`)
   - `AZURE_TENANT_ID` (from `terraform output tenant_id`)
   - `AZURE_SUBSCRIPTION_ID` (your Azure subscription ID)
+  - `SONAR_TOKEN` (authentication token from SonarCloud for SAST & Quality Gate)
 - **Variables:**
   - `TFSTATE_RG`, `TFSTATE_STORAGE_ACCOUNT`, `TFSTATE_CONTAINER` (`tfstate`)
   - `AZURE_RESOURCE_GROUP`, `AKS_CLUSTER_NAME`, `ACR_NAME`, `ACR_LOGIN_SERVER`
   - `KEY_VAULT_NAME`, `KEYVAULT_IDENTITY_CLIENT_ID`, `WORKLOAD_IDENTITY_CLIENT_ID`
 
+> **DevSecOps Security Gates:**
+> - **SonarCloud (`sonarqube`):** Static code analysis & Quality Gate check.
+> - **Checkov (`ci-cd-terraform.yml`):** Scans Terraform IaC configuration.
+> - **Trivy Filesystem/IaC Scan (`trivy-fs-scan`):** Scans repository dependencies, hardcoded secrets, and misconfigurations (`CRITICAL,HIGH`).
+> - **Trivy Container Image Scan (`build-and-push`):** Scans each built Docker image (`CRITICAL,HIGH`) before pushing to ACR.
+
 ### Step 4: Deploy Microservices via GitHub Actions
-Push to `main` (or trigger **Actions -> Digital Banking Microservices CI/CD -> Run workflow**).
+Push code to `main` or `master` (automatically triggers direct deployment to Azure) or run **Actions -> Digital Banking Microservices CI/CD -> Run workflow**.
 
 ### Step 5: Connect Dynatrace Observability
 Follow [observability/dynatrace/README.md](observability/dynatrace/README.md) to deploy `dynakube.yaml` into AKS and import `dashboard-digital-banking.json` + `sre/dynatrace-slo.json`.

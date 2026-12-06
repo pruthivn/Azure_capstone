@@ -1,0 +1,16 @@
+{
+  "enabled": true,
+  "name": "Payment Service Availability SLO (99.9%)",
+  "description": "Percentage of successful valid fund-transfer API requests",
+  "metricName": "payment_availability_slo",
+  "metricExpression": "(100)*(builtin:service.errors.server.successCount:splitBy())/(builtin:service.requestCount.server:splitBy())",
+  "evaluationType": "AGGREGATE",
+  "filter": "type(\"SERVICE\"),entityName.contains(\"payment-service\")",
+  "target": 99.9,
+  "warning": 99.95,
+  "timeframe": "-7d",
+  "errorBudgetBurnRate": {
+    "burnRateVisualizationEnabled": true,
+    "fastBurnThreshold": 10.0
+  }
+}

@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: beneficiary-service
+  namespace: digital-banking
+  labels:
+    app: beneficiary-service
+    tier: backend
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: beneficiary-service
+  template:
+    metadata:
+      labels:
+        app: beneficiary-service
+    spec:
+      serviceAccountName: banking-workload-sa
+      containers:
+        - name: beneficiary-service
+          image: ${ACR_LOGIN_SERVER}/beneficiary-service:v1.0.0
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8003
+          env:
+            - name: APP_VERSION
+              value: "v1.0.0"
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8003
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8003
+            initialDelaySeconds: 5
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: beneficiary-service
+  namespace: digital-banking
+  labels:
+    app: beneficiary-service
+spec:
+  type: ClusterIP
+  selector:
+    app: beneficiary-service
+  ports:
+    - port: 8003
+      targetPort: 8003

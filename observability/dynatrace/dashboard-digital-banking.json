@@ -1,0 +1,81 @@
+{
+  "metadata": {
+    "configurationVersions": [7],
+    "clusterVersion": "1.300"
+  },
+  "dashboardMetadata": {
+    "name": "Digital Banking Fund Transfer - AKS & SRE Overview",
+    "shared": true,
+    "preset": false,
+    "tags": ["digital-banking", "aks", "sre", "payment-service"]
+  },
+  "tiles": [
+    {
+      "name": "Payment Service Response Time (P50 / P95 / P99)",
+      "tileType": "DATA_EXPLORER",
+      "configured": true,
+      "bounds": { "top": 0, "left": 0, "width": 608, "height": 304 },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "builtin:service.response.time",
+          "spaceAggregation": "PERCENTILE_99",
+          "filterBy": {
+            "nestedFilters": [
+              { "filter": "dt.entity.service", "criteria": [{ "value": "payment-service", "evaluator": "CONTAINS" }] }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Payment Service Failure / Error Rate (%)",
+      "tileType": "DATA_EXPLORER",
+      "configured": true,
+      "bounds": { "top": 0, "left": 608, "width": 608, "height": 304 },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "builtin:service.errors.total.rate",
+          "spaceAggregation": "AVG",
+          "filterBy": {
+            "nestedFilters": [
+              { "filter": "dt.entity.service", "criteria": [{ "value": "payment-service", "evaluator": "CONTAINS" }] }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "AKS Pod CPU & Memory Utilization (digital-banking)",
+      "tileType": "DATA_EXPLORER",
+      "configured": true,
+      "bounds": { "top": 304, "left": 0, "width": 608, "height": 304 },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "builtin:containers.cpu.usageMilliCores",
+          "spaceAggregation": "AVG"
+        },
+        {
+          "id": "B",
+          "metric": "builtin:containers.memory.residentSetBytes",
+          "spaceAggregation": "AVG"
+        }
+      ]
+    },
+    {
+      "name": "Service Dependency & Downstream Latency (Account / Beneficiary / Transaction)",
+      "tileType": "DATA_EXPLORER",
+      "configured": true,
+      "bounds": { "top": 304, "left": 608, "width": 608, "height": 304 },
+      "queries": [
+        {
+          "id": "A",
+          "metric": "builtin:service.requestCount.total",
+          "spaceAggregation": "SUM"
+        }
+      ]
+    }
+  ]
+}

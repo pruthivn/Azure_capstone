@@ -1,0 +1,50 @@
+services:
+  login-service:
+    build:
+      context: ./services/login-service
+      args:
+        APP_VERSION: v1.0.0
+    ports:
+      - "8001:8001"
+    environment:
+      - JWT_SIGNING_SECRET=local-synthetic-jwt-secret
+
+  account-service:
+    build:
+      context: ./services/account-service
+      args:
+        APP_VERSION: v1.0.0
+    ports:
+      - "8002:8002"
+
+  beneficiary-service:
+    build:
+      context: ./services/beneficiary-service
+      args:
+        APP_VERSION: v1.0.0
+    ports:
+      - "8003:8003"
+
+  transaction-service:
+    build:
+      context: ./services/transaction-service
+      args:
+        APP_VERSION: v1.0.0
+    ports:
+      - "8005:8005"
+
+  payment-service:
+    build:
+      context: ./services/payment-service
+      args:
+        APP_VERSION: v1.0.0
+    ports:
+      - "8004:8004"
+    environment:
+      - ACCOUNT_SERVICE_URL=http://account-service:8002
+      - BENEFICIARY_SERVICE_URL=http://beneficiary-service:8003
+      - TRANSACTION_SERVICE_URL=http://transaction-service:8005
+    depends_on:
+      - account-service
+      - beneficiary-service
+      - transaction-service

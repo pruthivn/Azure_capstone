@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: login-service
+  namespace: digital-banking
+  labels:
+    app: login-service
+    tier: backend
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: login-service
+  template:
+    metadata:
+      labels:
+        app: login-service
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: banking-workload-sa
+      containers:
+        - name: login-service
+          image: ${ACR_LOGIN_SERVER}/login-service:v1.0.0
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8001
+          env:
+            - name: APP_VERSION
+              value: "v1.0.0"
+            - name: JWT_SIGNING_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: banking-app-secrets
+                  key: JWT_SIGNING_SECRET
+          volumeMounts:
+            - name: secrets-store-inline
+              mountPath: /mnt/secrets-store
+              readOnly: true
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8001
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8001
+            initialDelaySeconds: 5
+            periodSeconds: 10
+      volumes:
+        - name: secrets-store-inline
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: banking-kv-secrets
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: login-service
+  namespace: digital-banking
+  labels:
+    app: login-service
+spec:
+  type: ClusterIP
+  selector:
+    app: login-service
+  ports:
+    - port: 8001
+      targetPort: 8001

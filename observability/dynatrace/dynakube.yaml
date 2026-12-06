@@ -1,0 +1,29 @@
+apiVersion: dynatrace.com/v1beta2
+kind: DynaKube
+metadata:
+  name: dynakube
+  namespace: dynatrace
+spec:
+  apiUrl: https://<YOUR_DYNATRACE_ENV_ID>.live.dynatrace.com/api
+  tokens: dynakube
+  networkZone: ""
+
+  # Full-stack Kubernetes + OneAgent monitoring for AKS nodes, Pods, Containers, and FastAPI services
+  oneAgent:
+    cloudNativeFullStack:
+      tolerations:
+        - effect: NoSchedule
+          key: node-role.kubernetes.io/master
+          operator: Exists
+        - effect: NoSchedule
+          key: node-role.kubernetes.io/control-plane
+          operator: Exists
+      autoUpdate: true
+
+  # ActiveGate collects Kubernetes API metrics (Deployments, ReplicaSets, Pods, HPA, Events)
+  activeGate:
+    capabilities:
+      - kubernetes-monitoring
+      - routing
+      - metrics-ingest
+    replicas: 1

@@ -1,0 +1,171 @@
+name: Digital Banking Microservices CI/CD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/**"
+      - "k8s/**"
+      - ".github/workflows/ci-cd-microservices.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "services/**"
+      - "k8s/**"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        default: "dev"
+        type: choice
+        options: [dev, prod]
+      app_version:
+        description: "Release version tag (e.g. v1.0.0 or v1.1.0 for rolling update demo)"
+        required: false
+        default: ""
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  TARGET_ENV: ${{ inputs.environment || 'dev' }}
+
+jobs:
+  test:
+    name: Validate & Test (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service:
+          - login-service
+          - account-service
+          - beneficiary-service
+          - payment-service
+          - transaction-service
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        working-directory: services/${{ matrix.service }}
+        run: pip install -r requirements.txt
+
+      - name: Run unit tests
+        working-directory: services/${{ matrix.service }}
+        run: pytest -v
+
+  build-and-push:
+    name: Build & Push ACR (${{ matrix.service }})
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: ${{ env.TARGET_ENV }}
+    strategy:
+      matrix:
+        service:
+          - login-service
+          - account-service
+          - beneficiary-service
+          - payment-service
+          - transaction-service
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release version tag
+        id: meta
+        run: |
+          if [ -n "${{ inputs.app_version }}" ]; then
+            echo "version=${{ inputs.app_version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=v1.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Log in to Azure Container Registry
+        run: az acr login --name "${{ vars.ACR_NAME }}"
+
+      - name: Build and push versioned container image
+        working-directory: services/${{ matrix.service }}
+        run: |
+          IMAGE="${{ vars.ACR_LOGIN_SERVER }}/${{ matrix.service }}"
+          TAG="${{ steps.meta.outputs.version }}"
+          docker build --build-arg APP_VERSION="${TAG}" -t "${IMAGE}:${TAG}" -t "${IMAGE}:latest" .
+          docker push "${IMAGE}:${TAG}"
+          docker push "${IMAGE}:latest"
+
+  deploy-aks:
+    name: Deploy to AKS (${{ env.TARGET_ENV }})
+    needs: build-and-push
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: ${{ env.TARGET_ENV }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine deployed version tag
+        id: meta
+        run: |
+          if [ -n "${{ inputs.app_version }}" ]; then
+            echo "version=${{ inputs.app_version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=v1.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Setup kubelogin for Entra ID RBAC
+        uses: azure/use-kubelogin@v1
+        with:
+          kubelogin-version: "v0.1.4"
+
+      - name: Get AKS credentials
+        uses: azure/aks-set-context@v4
+        with:
+          resource-group: ${{ vars.AZURE_RESOURCE_GROUP }}
+          cluster-name: ${{ vars.AKS_CLUSTER_NAME }}
+          use-kubelogin: "true"
+
+      - name: Render Kustomize manifests & apply to AKS
+        env:
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+          KEY_VAULT_NAME: ${{ vars.KEY_VAULT_NAME }}
+          KEYVAULT_IDENTITY_CLIENT_ID: ${{ vars.KEYVAULT_IDENTITY_CLIENT_ID }}
+          WORKLOAD_IDENTITY_CLIENT_ID: ${{ vars.WORKLOAD_IDENTITY_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+        run: |
+          kubectl kustomize k8s/overlays/${{ env.TARGET_ENV }} | envsubst | kubectl apply -f -
+
+      - name: Perform rolling update with versioned images
+        run: |
+          TAG="${{ steps.meta.outputs.version }}"
+          for svc in login-service account-service beneficiary-service payment-service transaction-service; do
+            kubectl -n digital-banking set image "deployment/${svc}" "${svc}=${{ vars.ACR_LOGIN_SERVER }}/${svc}:${TAG}"
+            kubectl -n digital-banking set env "deployment/${svc}" "APP_VERSION=${TAG}"
+          done
+
+      - name: Verify rolling deployments & pod health
+        run: |
+          for svc in login-service account-service beneficiary-service payment-service transaction-service; do
+            kubectl -n digital-banking rollout status "deployment/${svc}" --timeout=180s
+          done
+          kubectl -n digital-banking get deployments,replicasets,pods,services,hpa -o wide

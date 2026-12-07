@@ -263,6 +263,7 @@ jobs:
           fi
 
       - name: Build container image
+        id: build-image
         working-directory: services/${{ matrix.service }}
         env:
           ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
@@ -283,7 +284,7 @@ jobs:
           exit-code: "1"
 
       - name: Generate Trivy image SARIF report (${{ matrix.service }})
-        if: always()
+        if: always() && steps.build-image.outcome == 'success'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: "image"
@@ -294,7 +295,7 @@ jobs:
           ignore-unfixed: true
 
       - name: Upload Trivy image SARIF to GitHub Security
-        if: always()
+        if: always() && steps.build-image.outcome == 'success'
         continue-on-error: true
         uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
         with:
@@ -302,7 +303,7 @@ jobs:
           category: "trivy-image-${{ matrix.service }}"
 
       - name: Upload Trivy image scan artifact
-        if: always()
+        if: always() && steps.build-image.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: trivy-image-${{ matrix.service }}-report
@@ -488,13 +489,14 @@ jobs:
     steps:
       - name: Send Slack notification (when webhook configured)
         if: env.SLACK_WEBHOOK_URL != ''
-        uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
+        uses: slackapi/slack-github-action@485a9d42d3a73031f12ec201c457e2162c45d02d # v2.0.0
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
           webhook-type: incoming-webhook
+          retries: "1"
           payload: |
             {
-              "text": "${{ contains(needs.*.result, 'failure') && ':x: Failure' || contains(needs.*.result, 'cancelled') && ':warning: Cancelled' || ':white_check_mark: Success' }} — *Digital Banking CI/CD Pipeline*",
+              "text": "${{ contains(needs.*.result, 'failure') && ':x: Failure' || contains(needs.*.result, 'cancelled') && ':warning: Cancelled' || ':white_check_mark: Success' }} - *Digital Banking CI/CD Pipeline*",
               "attachments": [
                 {
                   "color": "${{ contains(needs.*.result, 'failure') && '#cc0000' || contains(needs.*.result, 'cancelled') && '#e8a400' || '#2eb886' }}",

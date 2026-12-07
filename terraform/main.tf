@@ -87,7 +87,12 @@ resource "azurerm_container_registry" "acr" {
   location            = azurerm_resource_group.main.location
   sku                 = "Basic"
   admin_enabled       = false
-  tags                = local.common_tags
+
+  identity {
+    type = "SystemAssigned"
+  }
+
+  tags = local.common_tags
 }
 
 # 4. Managed Identities (AKS Control Plane & Workload Identity)
@@ -171,7 +176,7 @@ resource "azurerm_key_vault" "kv" {
   tenant_id                  = data.azurerm_client_config.current.tenant_id
   sku_name                   = "standard"
   soft_delete_retention_days = 7
-  purge_protection_enabled   = false
+  purge_protection_enabled   = true
   rbac_authorization_enabled = true
   tags                       = local.common_tags
 }

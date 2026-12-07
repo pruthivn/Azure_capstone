@@ -12,10 +12,14 @@ TRANSACTION_URL = os.getenv("TRANSACTION_URL", "http://localhost:8005")
 
 
 def main() -> int:
+    demo_secret = os.getenv("DEMO_CUSTOMER_PASSWORD")
+    if not demo_secret:
+        raise SystemExit("Set DEMO_CUSTOMER_PASSWORD before running smoke-test.py")
+
     print("1. Logging in with synthetic customer alice.synth...")
     login_resp = requests.post(
         f"{LOGIN_URL}/login",
-        json={"username": "alice.synth", "password": "BankDemo@1001"},
+        json={"username": "alice.synth", "password": demo_secret},
         timeout=5,
     )
     login_resp.raise_for_status()

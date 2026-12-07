@@ -65,11 +65,14 @@ def list_accounts(customer_id: str | None = None) -> List[dict]:
     return list(ACCOUNTS.values())
 
 
+ACCOUNT_NOT_FOUND = "Account not found"
+
+
 @app.get("/accounts/{account_id}")
 def get_account(account_id: str) -> dict:
     account = ACCOUNTS.get(account_id)
     if not account:
-        raise HTTPException(status_code=404, detail="Account not found")
+        raise HTTPException(status_code=404, detail=ACCOUNT_NOT_FOUND)
     return account
 
 
@@ -78,7 +81,7 @@ def debit_account(account_id: str, request: BalanceChangeRequest) -> dict:
     with _lock:
         account = ACCOUNTS.get(account_id)
         if not account:
-            raise HTTPException(status_code=404, detail="Account not found")
+            raise HTTPException(status_code=404, detail=ACCOUNT_NOT_FOUND)
         if account["balance"] < request.amount:
             raise HTTPException(status_code=400, detail="Insufficient balance")
         account["balance"] = round(account["balance"] - request.amount, 2)
@@ -90,6 +93,6 @@ def credit_account(account_id: str, request: BalanceChangeRequest) -> dict:
     with _lock:
         account = ACCOUNTS.get(account_id)
         if not account:
-            raise HTTPException(status_code=404, detail="Account not found")
+            raise HTTPException(status_code=404, detail=ACCOUNT_NOT_FOUND)
         account["balance"] = round(account["balance"] + request.amount, 2)
         return {"status": "credited", "account": account}

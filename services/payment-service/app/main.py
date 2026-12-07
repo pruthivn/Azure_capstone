@@ -2,10 +2,12 @@
 
 import hashlib
 import os
+import re
 import socket
 from threading import Lock
 import time
 from typing import Dict
+from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import PlainTextResponse
@@ -33,10 +35,19 @@ _metrics: Dict[str, float] = {
 }
 
 
+_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,32}$")
+
+
+def _safe_identifier(value: str, field_name: str) -> str:
+    if not _SAFE_ID_RE.fullmatch(value):
+        raise HTTPException(status_code=400, detail=f"Invalid {field_name} format")
+    return quote(value, safe="")
+
+
 class TransferRequest(BaseModel):
-    customer_id: str = Field(..., min_length=3)
-    source_account_id: str = Field(..., min_length=4)
-    beneficiary_id: str = Field(..., min_length=4)
+    customer_id: str = Field(..., min_length=3, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+    source_account_id: str = Field(..., min_length=4, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+    beneficiary_id: str = Field(..., min_length=4, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
     amount: float = Field(..., gt=0, le=100000)
     description: str = Field(default="Digital banking fund transfer")
 
@@ -146,11 +157,15 @@ async def create_transfer(request: TransferRequest) -> dict:
                 _record_sli(success=False, duration_ms=(time.perf_counter() - start) * 1000)
                 raise HTTPException(status_code=404, detail="Beneficiary not found")
             ben_resp.raise_for_status()
-            target_account_id = ben_resp.json()["beneficiary"]["target_account_id"]
+            safe_source_id = _safe_identifier(request.source_account_id, "source_account_id")
+            safe_target_id = _safe_identifier(
+                ben_resp.json()["beneficiary"]["target_account_id"],
+                "target_account_id",
+            )
 
             # 2. Debit source account
             debit_resp = await client.post(
-                f"{ACCOUNT_SERVICE_URL}/accounts/{request.source_account_id}/debit",
+                f"{ACCOUNT_SERVICE_URL}/accounts/{safe_source_id}/debit",
                 json={"amount": request.amount},
             )
             if debit_resp.status_code in (400, 404):
@@ -164,13 +179,13 @@ async def create_transfer(request: TransferRequest) -> dict:
             # 3. Credit target account (compensate source account on downstream failure)
             try:
                 credit_resp = await client.post(
-                    f"{ACCOUNT_SERVICE_URL}/accounts/{target_account_id}/credit",
+                    f"{ACCOUNT_SERVICE_URL}/accounts/{safe_target_id}/credit",
                     json={"amount": request.amount},
                 )
                 credit_resp.raise_for_status()
             except Exception as credit_exc:
                 await client.post(
-                    f"{ACCOUNT_SERVICE_URL}/accounts/{request.source_account_id}/credit",
+                    f"{ACCOUNT_SERVICE_URL}/accounts/{safe_source_id}/credit",
                     json={"amount": request.amount},
                 )
                 raise credit_exc
@@ -181,7 +196,7 @@ async def create_transfer(request: TransferRequest) -> dict:
                 json={
                     "customer_id": request.customer_id,
                     "source_account_id": request.source_account_id,
-                    "target_account_id": target_account_id,
+                    "target_account_id": safe_target_id,
                     "amount": request.amount,
                     "status": "COMPLETED",
                     "description": request.description,

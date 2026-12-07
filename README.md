@@ -102,11 +102,13 @@ In your GitHub repository (**Settings -> Secrets and variables -> Actions**):
   - `AZURE_RESOURCE_GROUP`, `AKS_CLUSTER_NAME`, `ACR_NAME`, `ACR_LOGIN_SERVER`
   - `KEY_VAULT_NAME`, `KEYVAULT_IDENTITY_CLIENT_ID`, `WORKLOAD_IDENTITY_CLIENT_ID`
 
-> **DevSecOps Security Gates:**
-> - **SonarCloud (`sonarqube`):** Static code analysis & Quality Gate check.
-> - **Checkov (`ci-cd-terraform.yml`):** Scans Terraform IaC configuration.
-> - **Trivy Filesystem/IaC Scan (`trivy-fs-scan`):** Scans repository dependencies, hardcoded secrets, and misconfigurations (`CRITICAL,HIGH`).
-> - **Trivy Container Image Scan (`build-and-push`):** Scans each built Docker image (`CRITICAL,HIGH`) before pushing to ACR.
+> **DevSecOps Security Gates & Pipeline Stages:**
+> - **Gitleaks (`secret-scan`):** Scans full git history for leaked secrets or credentials.
+> - **Lint, SAST & Dependency Audit (`code-quality`, `dependency-scan`):** Runs `flake8`, `bandit`, and `pip-audit` against hash-locked `requirements.txt`.
+> - **Unit Tests & Coverage (`test`):** Runs `pytest --cov` across all 5 microservices and publishes combined `coverage.xml`.
+> - **SonarCloud (`sonarqube`):** Static code analysis, coverage tracking, and Quality Gate check.
+> - **Trivy Filesystem & Image Scan (`trivy-fs-scan`, `build-and-push`):** Runs `hadolint` on Dockerfiles, scans repository + built container images (`CRITICAL,HIGH`), and gates ACR push.
+> - **AKS Rolling Deploy, Smoke Test & Notification (`deploy-aks`, `smoke-test`, `notify-slack`):** Deploys via Kustomize, verifies deployment readiness and `/healthz` / `/readyz` / `/version`, and optionally notifies Slack when `SLACK_WEBHOOK_URL` is configured.
 
 ### Step 4: Deploy Microservices via GitHub Actions
 Push code to `main` or `master` (automatically triggers direct deployment to Azure) or run **Actions -> Digital Banking Microservices CI/CD -> Run workflow**.

@@ -1,1 +1,1 @@
-
+"""Payment service package."""

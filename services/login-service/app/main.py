@@ -4,13 +4,14 @@ from datetime import datetime, timezone
 import hashlib
 import hmac
 import os
+import secrets
 from typing import Dict
 
 from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel
 
 APP_VERSION = os.getenv("APP_VERSION", "v1.0.0")
-JWT_SECRET = os.getenv("JWT_SIGNING_SECRET", "synthetic-dev-secret-change-in-kv")
+JWT_SECRET = os.getenv("JWT_SIGNING_SECRET") or secrets.token_hex(32)
 
 app = FastAPI(title="Digital Banking - Login Service", version=APP_VERSION)
 

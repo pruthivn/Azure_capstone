@@ -1,1 +1,1 @@
-
+"""Account service package."""

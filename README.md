@@ -131,3 +131,4 @@ Follow [observability/dynatrace/README.md](observability/dynatrace/README.md) to
 | 13–14 | Rolling Deployment (`v1.0 -> v1.1`) | Trigger workflow with `app_version=v1.1.0` and run `.\scripts\verify-rolling-update.ps1` |
 | 15 | Dynatrace AKS & App Monitoring | Dynatrace Kubernetes view + `Digital Banking Fund Transfer` dashboard + Distributed Traces |
 | 16–18 | SLIs/SLOs & Failure Impact | `curl http://<PAYMENT_LB_IP>/metrics` + `sre/slo-definitions.md` |
+

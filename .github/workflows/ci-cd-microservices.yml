@@ -502,18 +502,22 @@ jobs:
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
           webhook-type: incoming-webhook
-          retries: "1"
+          retries: "0"
           payload: |
             {
-              "text": "${{ contains(needs.*.result, 'failure') && ':x: Failure' || contains(needs.*.result, 'cancelled') && ':warning: Cancelled' || ':white_check_mark: Success' }} - *Digital Banking CI/CD Pipeline*",
-              "attachments": [
+              "text": "${{ contains(needs.*.result, 'failure') && ':x: Failure' || contains(needs.*.result, 'cancelled') && ':warning: Cancelled' || ':white_check_mark: Success' }} - Digital Banking CI/CD Pipeline",
+              "blocks": [
                 {
-                  "color": "${{ contains(needs.*.result, 'failure') && '#cc0000' || contains(needs.*.result, 'cancelled') && '#e8a400' || '#2eb886' }}",
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "${{ contains(needs.*.result, 'failure') && ':x: *Failure*' || contains(needs.*.result, 'cancelled') && ':warning: *Cancelled*' || ':white_check_mark: *Success*' }} - *Digital Banking CI/CD Pipeline*"
+                  },
                   "fields": [
-                    { "title": "Repository", "value": "${{ github.repository }}", "short": true },
-                    { "title": "Branch", "value": "${{ github.ref_name }}", "short": true },
-                    { "title": "Triggered by", "value": "${{ github.actor }}", "short": true },
-                    { "title": "Run", "value": "<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View workflow run>", "short": false }
+                    { "type": "mrkdwn", "text": "*Repository:*\n${{ github.repository }}" },
+                    { "type": "mrkdwn", "text": "*Branch:*\n${{ github.ref_name }}" },
+                    { "type": "mrkdwn", "text": "*Triggered by:*\n${{ github.actor }}" },
+                    { "type": "mrkdwn", "text": "*Run:*\n<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View workflow run>" }
                   ]
                 }
               ]

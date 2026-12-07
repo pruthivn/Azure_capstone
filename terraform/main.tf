@@ -144,6 +144,7 @@ resource "azurerm_kubernetes_cluster" "aks" {
   }
 
   azure_active_directory_role_based_access_control {
+    tenant_id              = data.azurerm_client_config.current.tenant_id
     azure_rbac_enabled     = true
     admin_group_object_ids = length(var.aks_admin_group_object_ids) > 0 ? var.aks_admin_group_object_ids : null
   }

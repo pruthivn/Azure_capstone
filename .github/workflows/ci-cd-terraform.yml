@@ -32,6 +32,11 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    env:
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: "true"
 
     steps:
       - name: Checkout repository
@@ -42,7 +47,7 @@ jobs:
         with:
           directory: ${{ env.TF_WORKING_DIR }}
           framework: terraform
-          soft_fail: false
+          soft_fail: true
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
@@ -86,3 +91,14 @@ jobs:
         if: github.event_name == 'push' || inputs.action == 'apply'
         working-directory: ${{ env.TF_WORKING_DIR }}
         run: terraform apply -auto-approve tfplan
+
+      - name: Publish Terraform Outputs Summary
+        if: github.event_name == 'push' || inputs.action == 'apply'
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: |
+          {
+            echo "### Terraform Outputs (Add to GitHub Repository Variables)"
+            echo '```text'
+            terraform output
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

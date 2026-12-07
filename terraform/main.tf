@@ -121,13 +121,13 @@ resource "azurerm_kubernetes_cluster" "aks" {
   workload_identity_enabled = true
 
   default_node_pool {
-    name                = "system"
-    vm_size             = var.aks_node_vm_size
-    vnet_subnet_id      = azurerm_subnet.aks.id
+    name                 = "system"
+    vm_size              = var.aks_node_vm_size
+    vnet_subnet_id       = azurerm_subnet.aks.id
     auto_scaling_enabled = true
-    min_count           = var.aks_min_nodes
-    max_count           = var.aks_max_nodes
-    os_disk_size_gb     = 50
+    min_count            = var.aks_min_nodes
+    max_count            = var.aks_max_nodes
+    os_disk_size_gb      = 50
   }
 
   identity {
@@ -137,6 +137,7 @@ resource "azurerm_kubernetes_cluster" "aks" {
 
   network_profile {
     network_plugin    = "azure"
+    network_policy    = "azure"
     load_balancer_sku = "standard"
     service_cidr      = "10.240.0.0/16"
     dns_service_ip    = "10.240.0.10"
@@ -144,7 +145,7 @@ resource "azurerm_kubernetes_cluster" "aks" {
 
   azure_active_directory_role_based_access_control {
     azure_rbac_enabled     = true
-    admin_group_object_ids = var.aks_admin_group_object_ids
+    admin_group_object_ids = length(var.aks_admin_group_object_ids) > 0 ? var.aks_admin_group_object_ids : null
   }
 
   key_vault_secrets_provider {

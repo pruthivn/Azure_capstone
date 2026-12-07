@@ -262,6 +262,15 @@ jobs:
             echo "version=v1.0.$RUN_NUMBER" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Verify ACR_LOGIN_SERVER variable is configured
+        env:
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+        run: |
+          if [ -z "$ACR_LOGIN_SERVER" ]; then
+            echo "::error::ACR_LOGIN_SERVER repository variable is empty. Let Terraform Azure Infrastructure finish, add the 7 Terraform output variables in GitHub Settings -> Variables, then re-run."
+            exit 1
+          fi
+
       - name: Build container image
         id: build-image
         working-directory: services/${{ matrix.service }}

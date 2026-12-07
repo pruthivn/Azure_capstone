@@ -17,7 +17,7 @@ on:
         required: true
         default: "apply"
         type: choice
-        options: [plan, apply]
+        options: [plan, apply, destroy]
 
 permissions:
   contents: read
@@ -98,18 +98,19 @@ jobs:
           echo "vm_size=${SELECTED:-Standard_D2s_v6}" >> "$GITHUB_OUTPUT"
 
       - name: Terraform Plan
+        if: github.event_name != 'workflow_dispatch' || inputs.action != 'destroy'
         working-directory: ${{ env.TF_WORKING_DIR }}
         env:
           AKS_VM_SIZE: ${{ steps.aks_sku.outputs.vm_size }}
         run: terraform plan -var="aks_node_vm_size=${AKS_VM_SIZE}" -out=tfplan
 
       - name: Terraform Apply
-        if: github.event_name == 'push' || inputs.action == 'apply'
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.action == 'apply')
         working-directory: ${{ env.TF_WORKING_DIR }}
         run: terraform apply -auto-approve tfplan
 
       - name: Publish Terraform Outputs Summary
-        if: github.event_name == 'push' || inputs.action == 'apply'
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.action == 'apply')
         working-directory: ${{ env.TF_WORKING_DIR }}
         run: |
           {
@@ -117,4 +118,27 @@ jobs:
             echo '```text'
             terraform output
             echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Terraform Plan (Destroy)
+        if: github.event_name == 'workflow_dispatch' && inputs.action == 'destroy'
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        env:
+          AKS_VM_SIZE: ${{ steps.aks_sku.outputs.vm_size }}
+        run: terraform plan -destroy -var="aks_node_vm_size=${AKS_VM_SIZE}" -out=tfdestroy
+
+      - name: Terraform Destroy
+        if: github.event_name == 'workflow_dispatch' && inputs.action == 'destroy'
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: terraform apply -auto-approve tfdestroy
+
+      - name: Publish Terraform Destroy Summary
+        if: github.event_name == 'workflow_dispatch' && inputs.action == 'destroy'
+        run: |
+          {
+            echo "### Terraform Destroy Complete"
+            echo "All resources managed by Terraform have been destroyed."
+            echo ""
+            echo "- Note: Key Vault remains soft-deleted for 7 days (purge protection enabled) at no compute cost."
+            echo "- Note: The remote state resource group (\`TFSTATE_RG\`) is not managed by this state and remains intact unless deleted separately."
           } >> "$GITHUB_STEP_SUMMARY"

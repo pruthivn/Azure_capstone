@@ -53,7 +53,7 @@ jobs:
 
       - name: Run unit tests
         working-directory: services/${{ matrix.service }}
-        run: pytest -v
+        run: python -m pytest -v
 
   sonarqube:
     name: SonarQube SAST & Quality Gate

@@ -83,9 +83,25 @@ jobs:
         working-directory: ${{ env.TF_WORKING_DIR }}
         run: terraform validate
 
+      - name: Detect allowed x64 AKS VM size in subscription
+        id: aks_sku
+        run: |
+          SELECTED=$(az vm list-skus --location eastus2 --resource-type virtualMachines -o json | python3 -c '
+          import json, sys
+          allowed = {s["name"].lower(): s["name"] for s in json.load(sys.stdin) if not s.get("restrictions")}
+          for c in ["Standard_D2s_v6","Standard_D2ds_v6","Standard_D2as_v6","Standard_D2ads_v6","Standard_D2s_v5","Standard_D2ds_v5","Standard_D2as_v5","Standard_D2s_v7","Standard_B2ms","Standard_B2s","Standard_D4s_v6","Standard_D4s_v5"]:
+              if c.lower() in allowed:
+                  print(allowed[c.lower()])
+                  break
+          ')
+          echo "Selected AKS VM size: ${SELECTED:-Standard_D2s_v6}"
+          echo "vm_size=${SELECTED:-Standard_D2s_v6}" >> "$GITHUB_OUTPUT"
+
       - name: Terraform Plan
         working-directory: ${{ env.TF_WORKING_DIR }}
-        run: terraform plan -out=tfplan
+        env:
+          AKS_VM_SIZE: ${{ steps.aks_sku.outputs.vm_size }}
+        run: terraform plan -var="aks_node_vm_size=${AKS_VM_SIZE}" -out=tfplan
 
       - name: Terraform Apply
         if: github.event_name == 'push' || inputs.action == 'apply'

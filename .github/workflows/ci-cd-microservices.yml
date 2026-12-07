@@ -490,9 +490,11 @@ jobs:
     needs: [secret-scan, code-quality, dependency-scan, test, sonarqube, trivy-fs-scan, build-and-push, deploy-aks, smoke-test]
     if: always()
     runs-on: ubuntu-latest
+    env:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
     steps:
       - name: Send Slack notification (when webhook configured)
-        if: ${{ secrets.SLACK_WEBHOOK_URL != '' }}
+        if: env.SLACK_WEBHOOK_URL != ''
         uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
@@ -512,4 +514,3 @@ jobs:
                 }
               ]
             }
-              

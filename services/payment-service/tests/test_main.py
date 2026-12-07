@@ -72,3 +72,27 @@ def test_transfer_success_with_mocked_downstream(monkeypatch) -> None:
     data = resp.json()
     assert data["transfer_status"] == "COMPLETED"
     assert data["transaction"]["transaction_id"] == "TX-TEST01"
+
+
+def test_simulate_load_and_invalid_downstream_target(monkeypatch) -> None:
+    load_resp = client.post("/simulate/load", params={"iterations": 1000})
+    assert load_resp.status_code == 200
+    assert load_resp.json()["status"] == "completed"
+
+    async def mock_bad_target(self, url: str, json: dict | None = None, **kwargs):
+        return _MockResponse(
+            200,
+            {"valid": True, "beneficiary": {"target_account_id": "../admin"}},
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", mock_bad_target)
+    resp = client.post(
+        "/transfers",
+        json={
+            "customer_id": "cust-1001",
+            "source_account_id": "ACC-1001-01",
+            "beneficiary_id": "BEN-2001",
+            "amount": 50.0,
+        },
+    )
+    assert resp.status_code == 400

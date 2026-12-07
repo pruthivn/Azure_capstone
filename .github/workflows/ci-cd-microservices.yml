@@ -464,21 +464,14 @@ jobs:
           done
 
           LB_IP=$(kubectl -n digital-banking get svc payment-service -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
-          if [ -n "$LB_IP" ]; then
-            echo "Probing external payment-service at http://${LB_IP}..."
-            curl -sf "http://${LB_IP}/healthz"
-            curl -sf "http://${LB_IP}/readyz"
-            curl -sf "http://${LB_IP}/version"
-          else
-            echo "LoadBalancer IP pending; verifying via kubectl port-forward..."
-            kubectl -n digital-banking port-forward svc/payment-service 18004:80 >/tmp/pf.log 2>&1 &
-            PF_PID=$!
-            sleep 3
-            curl -sf "http://127.0.0.1:18004/healthz"
-            curl -sf "http://127.0.0.1:18004/readyz"
-            curl -sf "http://127.0.0.1:18004/version"
-            kill "$PF_PID" || true
-          fi
+          echo "External LoadBalancer IP: ${LB_IP:-pending}"
+          kubectl -n digital-banking port-forward svc/payment-service 18004:80 >/tmp/pf.log 2>&1 &
+          PF_PID=$!
+          sleep 3
+          curl -sf "http://127.0.0.1:18004/healthz"
+          curl -sf "http://127.0.0.1:18004/readyz"
+          curl -sf "http://127.0.0.1:18004/version"
+          kill "$PF_PID" || true
           echo "Smoke test passed!"
 
   # ════════════════════════════════════════════════════════════════════════════

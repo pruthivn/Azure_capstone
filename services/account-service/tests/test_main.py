@@ -25,3 +25,9 @@ def test_debit_and_credit_flow() -> None:
 def test_insufficient_balance() -> None:
     resp = client.post("/accounts/ACC-1001-01/debit", json={"amount": 9999999.0})
     assert resp.status_code == 400
+
+
+def test_account_not_found() -> None:
+    assert client.get("/accounts/ACC-UNKNOWN").status_code == 404
+    assert client.post("/accounts/ACC-UNKNOWN/debit", json={"amount": 10.0}).status_code == 404
+    assert client.post("/accounts/ACC-UNKNOWN/credit", json={"amount": 10.0}).status_code == 404
